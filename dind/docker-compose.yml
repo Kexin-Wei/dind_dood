@@ -1,0 +1,46 @@
+services:
+  # Container A: DinD daemon that runs the target app
+  dind:
+    image: docker:dind
+    privileged: true
+    hostname: dind
+    environment:
+      - DOCKER_TLS_CERTDIR=/certs
+    volumes:
+      - docker-certs-ca:/certs/ca
+      - docker-certs-client:/certs/client
+      - ./target-app.yml:/target-app.yml:ro
+    networks:
+      - dind-network
+    ports:
+      # Expose inner container ports to outer network
+      - "19080:19080"  # target-admin
+      - "19081:19081"  # target-api
+      - "19082:19082"  # target-uploads
+      - "19306:19306"  # target-db
+    command: |
+      sh -c '
+      dockerd-entrypoint.sh &
+      sleep 5
+      export DOCKER_HOST=unix:///var/run/docker.sock
+      docker compose -f /target-app.yml -p target up -d
+      wait
+      '
+
+  # Container C: Curl client to test connectivity
+  curl-client:
+    image: curlimages/curl:latest
+    depends_on:
+      - dind
+    networks:
+      - dind-network
+    stdin_open: true
+    tty: true
+    entrypoint: ["sh"]
+
+volumes:
+  docker-certs-ca:
+  docker-certs-client:
+
+networks:
+  dind-network:

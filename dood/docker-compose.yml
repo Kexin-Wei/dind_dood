@@ -1,0 +1,24 @@
+services:
+  # DooD container that starts the target app
+  dood:
+    image: docker:cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./target-app.yml:/target-app.yml:ro
+    group_add:
+      - ${DOCKER_GID:-999}
+    command: |
+      sh -c '
+      docker compose -f /target-app.yml -p target up -d
+      echo "Target app started. Creating shared network link..."
+      docker network connect target_target-network dood-curl-client-1 2>/dev/null || true
+      echo "Ready. Waiting..."
+      sleep infinity
+      '
+
+  # Curl client - joins target network after startup
+  curl-client:
+    image: curlimages/curl:latest
+    stdin_open: true
+    tty: true
+    entrypoint: ["sh"]
